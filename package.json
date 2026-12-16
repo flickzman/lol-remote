@@ -1,6 +1,6 @@
 {
   "name": "lol-remote",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "description": "Accept queue, ban and lock in League of Legends champions from your phone.",
   "main": "server.js",
   "scripts": {
