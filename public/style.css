@@ -86,6 +86,8 @@ h1, h2 { margin: 0 0 8px; } h2 { font-size: 16px; color: var(--gold); }
 .addResults button { display: flex; align-items: center; gap: 6px; background: #0f1420; border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 4px 8px 4px 4px; font: inherit; font-size: 13px; }
 .addResults img { width: 24px; height: 24px; border-radius: 5px; }
 
+.urls div { font: 600 18px ui-monospace, Consolas, monospace; color: var(--blue); padding: 6px 0; user-select: all; }
+.pinShow { font: 700 34px ui-monospace, Consolas, monospace; letter-spacing: 6px; color: var(--gold); margin-bottom: 10px; }
 .overlay { position: fixed; inset: 0; z-index: 10; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 20px; }
 .overlay .card { width: 100%; max-width: 360px; text-align: center; }
 .toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: #2a1520; border: 1px solid var(--red); color: #fff; padding: 8px 14px; border-radius: 10px; z-index: 20; font-size: 13px; max-width: 90vw; }

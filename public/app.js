@@ -59,8 +59,7 @@ $('#loginForm').onsubmit = async (e) => {
 // ---------- tabs ----------
 document.querySelectorAll('.tab').forEach((b) => b.onclick = () => {
   document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x === b));
-  $('#live').classList.toggle('hidden', b.dataset.tab !== 'live');
-  $('#settings').classList.toggle('hidden', b.dataset.tab !== 'settings');
+  for (const t of ['live', 'settings', 'phone']) $('#' + t).classList.toggle('hidden', b.dataset.tab !== t);
   if (b.dataset.tab === 'settings') loadSettings();
 });
 
@@ -258,6 +257,15 @@ $('#addResults').onclick = (e) => {
   $('#addSearch').value = ''; $('#addResults').innerHTML = '';
   renderPrio(); saveCfg({ [listKind]: cfg[listKind] });
 };
+
+// ---------- PC window: phone pairing info ----------
+fetch('/api/info').then((r) => r.ok && r.json()).then((j) => {
+  if (!j || !j.local) return;
+  $('#phoneTab').classList.remove('hidden');
+  $('#phoneUrls').innerHTML = j.urls.length ? j.urls.map((u) => `<div>${esc(u)}</div>`).join('')
+    : '<div class="muted">No network found. Is the PC on Wi-Fi/Ethernet?</div>';
+  $('#phonePin').textContent = j.pin;
+}).catch(() => {});
 
 // ---------- boot ----------
 fetch('/api/config').then((r) => {

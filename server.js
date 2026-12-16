@@ -32,8 +32,10 @@ try {
   config = { ...config, ...saved };
   for (const k of ['autoAccept', 'autoBan', 'autoPick', 'bans', 'picks']) config[k] = { ...defaults()[k], ...saved[k] };
 } catch {}
-const saveConfig = () => fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2));
+const savedPort = config.port;
+const saveConfig = () => fs.writeFileSync(CONFIG_FILE, JSON.stringify({ ...config, port: savedPort }, null, 2));
 saveConfig();
+if (+process.env.PORT) config.port = +process.env.PORT; // temporary override, not saved
 const token = crypto.createHash('sha256').update('lol-remote:' + config.pin).digest('hex').slice(0, 32);
 
 // ---------- event log ----------
@@ -84,7 +86,14 @@ function isPrivate(ip) {
     || /^172\.(1[6-9]|2\d|3[01])\./.test(ip) || /^fe80:/i.test(ip) || /^(fc|fd)/i.test(ip);
 }
 const cookies = (req) => Object.fromEntries((req.headers.cookie || '').split(';').map((c) => c.trim().split('=')).filter((p) => p.length === 2));
-const authed = (req) => cookies(req).lr === token;
+// The PC's own window doesn't need the PIN. The Host check blocks DNS-rebinding tricks from websites.
+function isLocal(req) {
+  const ip = (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+  const host = (req.headers.host || '').toLowerCase();
+  return (ip === '127.0.0.1' || ip === '::1')
+    && (host === `127.0.0.1:${config.port}` || host === `localhost:${config.port}`);
+}
+const authed = (req) => isLocal(req) || cookies(req).lr === token;
 
 const failures = new Map(); // ip -> {n, until}
 function send(res, code, obj, type = 'application/json') {
@@ -99,7 +108,7 @@ function body(req) {
   });
 }
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.json': 'application/manifest+json' };
 
 function currentAction() {
   const cs = lcu.state.champSelect;
@@ -108,11 +117,11 @@ function currentAction() {
 }
 
 const routes = {
-  'POST /api/accept': async () => { auto.cancelAccept(); await lcu.accept(); log('Accepted (phone)'); },
-  'POST /api/decline': async () => { auto.cancelAccept(); await lcu.decline(); log('Declined (phone)'); },
+  'POST /api/accept': async () => { auto.cancelAccept(); await lcu.accept(); log('Accepted'); },
+  'POST /api/decline': async () => { auto.cancelAccept(); await lcu.decline(); log('Declined'); },
   'POST /api/cancel-auto-accept': async () => { auto.cancelAccept(); log('Auto-accept cancelled'); },
-  'POST /api/queue/start': async () => { await lcu.startQueue(); log('Queue started (phone)'); },
-  'POST /api/queue/stop': async () => { await lcu.stopQueue(); log('Queue stopped (phone)'); },
+  'POST /api/queue/start': async () => { await lcu.startQueue(); log('Queue started'); },
+  'POST /api/queue/stop': async () => { await lcu.stopQueue(); log('Queue stopped'); },
   'POST /api/hover': async (b) => {
     const a = currentAction();
     if (!a) throw new Error('No action to hover right now');
@@ -126,7 +135,7 @@ const routes = {
     if (!id) throw new Error('Pick a champion first');
     auto.markManual(a.id);
     await lcu.lock(a.id, id);
-    log(`${a.type === 'ban' ? 'Banned' : 'Locked'} ${auto.name(id)} (phone)`);
+    log(`${a.type === 'ban' ? 'Banned' : 'Locked'} ${auto.name(id)}`);
   },
   'GET /api/config': async () => {
     const { pin, port, installDir, ...rest } = config;
@@ -172,6 +181,16 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (!authed(req)) return send(res, 401, { error: 'login' });
+  // JSON-only POSTs: a cross-site form can't send this content type without a CORS preflight, which we never allow.
+  if (req.method === 'POST' && !/^application\/json/i.test(req.headers['content-type'] || '')) {
+    return send(res, 415, { error: 'JSON only' });
+  }
+
+  if (p === '/api/info') {
+    // Pairing details for the PC window only
+    if (!isLocal(req)) return send(res, 403, { error: 'PC only' });
+    return send(res, 200, { local: true, urls: lanIps().map((i) => `http://${i}:${config.port}`), pin: config.pin });
+  }
 
   if (p === '/api/events') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
@@ -208,16 +227,55 @@ function lanIps() {
     .filter((i) => i.family === 'IPv4' && !i.internal && isPrivate(i.address)).map((i) => i.address);
 }
 
-server.on('error', (e) => {
+// ---------- app window (--app) ----------
+const APP_MODE = process.argv.includes('--app');
+
+function findBrowser() {
+  const dirs = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA].filter(Boolean);
+  const rel = ['Microsoft\\Edge\\Application\\msedge.exe', 'Google\\Chrome\\Application\\chrome.exe', 'BraveSoftware\\Brave-Browser\\Application\\brave.exe'];
+  for (const r of rel) for (const d of dirs) {
+    const f = path.join(d, r);
+    if (fs.existsSync(f)) return f;
+  }
+  return null;
+}
+
+// Opens the UI as a borderless app window. Resolves when the window is closed.
+function openWindow() {
+  const url = `http://127.0.0.1:${config.port}/`;
+  const exe = findBrowser();
+  if (!exe) {
+    require('child_process').exec(`start "" "${url}"`);
+    console.log('No Edge/Chrome found; opened your default browser instead. Close this window to stop.');
+    return new Promise(() => {});
+  }
+  // A separate profile keeps this window as its own process, so we can tell when it closes.
+  const profile = path.join(ROOT, '.app-profile');
+  const child = require('child_process').spawn(exe, [
+    `--app=${url}`, `--user-data-dir=${profile}`, '--window-size=440,860', '--no-first-run', '--no-default-browser-check',
+  ], { stdio: 'ignore' });
+  return new Promise((resolve) => child.on('exit', resolve));
+}
+
+server.on('error', async (e) => {
+  if (e.code === 'EADDRINUSE' && APP_MODE) {
+    // Already running (console or another app): just open a window onto it.
+    await openWindow();
+    process.exit(0);
+  }
   console.error(e.code === 'EADDRINUSE'
     ? `\n  Port ${config.port} is already in use. Is LoL Remote already running? (You can change "port" in config.json.)\n`
     : e.message);
   process.exit(1);
 });
 
-server.listen(config.port, '0.0.0.0', () => {
+server.listen(config.port, '0.0.0.0', async () => {
   console.log('\n  LoL Remote running. On your phone (same Wi-Fi) open:');
   for (const ip of lanIps()) console.log(`    http://${ip}:${config.port}`);
   console.log(`\n  PIN: ${config.pin}\n`);
   loop();
+  if (APP_MODE) {
+    await openWindow();
+    process.exit(0); // window closed -> stop
+  }
 });

@@ -3,3 +3,6 @@ config.json
 node_modules/
 *.log
 .ai/
+
+# App window browser profile
+.app-profile/

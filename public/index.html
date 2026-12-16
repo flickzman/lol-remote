@@ -7,11 +7,15 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>LoL Remote</title>
+<link rel="icon" type="image/png" href="img/favicon.png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="login" class="overlay hidden">
   <form id="loginForm" class="card">
+    <img src="img/icon-192.png" alt="" width="96" height="96">
     <h1>LoL Remote</h1>
     <p class="muted">Enter the PIN shown in the PC console.</p>
     <input id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••">
@@ -26,6 +30,7 @@
   <nav>
     <button data-tab="live" class="tab active">Live</button>
     <button data-tab="settings" class="tab">Auto</button>
+    <button data-tab="phone" class="tab hidden" id="phoneTab">Phone</button>
   </nav>
 </header>
 
@@ -73,6 +78,17 @@
       <ol id="prio" class="prio"></ol>
       <input id="addSearch" type="search" placeholder="Add champion…" autocomplete="off">
       <div id="addResults" class="addResults"></div>
+    </div>
+  </section>
+
+  <section id="phone" class="hidden">
+    <div class="card">
+      <h2>Use it from your phone</h2>
+      <p class="muted">Connect the phone to the same Wi-Fi as this PC, then open:</p>
+      <div id="phoneUrls" class="urls"></div>
+      <p class="muted">and enter the PIN:</p>
+      <div id="phonePin" class="pinShow"></div>
+      <p class="muted small">Can't connect? Run <b>setup-firewall.bat</b> once and make sure your Wi-Fi is set to <b>Private</b> in Windows.</p>
     </div>
   </section>
 </main>
