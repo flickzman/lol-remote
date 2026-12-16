@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f17">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>LoL Remote</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="login" class="overlay hidden">
+  <form id="loginForm" class="card">
+    <h1>LoL Remote</h1>
+    <p class="muted">Enter the PIN shown in the PC console.</p>
+    <input id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••">
+    <button class="btn primary" type="submit">Connect</button>
+    <p id="loginErr" class="err"></p>
+  </form>
+</div>
+
+<header>
+  <div id="status" class="pill">…</div>
+  <div id="who" class="muted"></div>
+  <nav>
+    <button data-tab="live" class="tab active">Live</button>
+    <button data-tab="settings" class="tab">Auto</button>
+  </nav>
+</header>
+
+<main>
+  <section id="live">
+    <div id="stage"></div>
+    <div id="cs" class="hidden">
+      <div id="csTop"></div>
+      <div id="teams"></div>
+      <input id="search" type="search" placeholder="Search champion…" autocomplete="off">
+      <div id="grid" class="grid"></div>
+      <div id="actionBar"></div>
+    </div>
+    <div id="log" class="log"></div>
+  </section>
+
+  <section id="settings" class="hidden">
+    <div class="card">
+      <h2>Ready check</h2>
+      <label class="row"><span>Auto-accept</span><input type="checkbox" data-cfg="autoAccept.enabled"></label>
+      <label class="row"><span>Delay (s) — time to cancel</span><input type="number" min="0" max="8" data-cfg="autoAccept.delay"></label>
+    </div>
+    <div class="card">
+      <h2>Auto-ban</h2>
+      <label class="row"><span>Enabled</span><input type="checkbox" data-cfg="autoBan.enabled"></label>
+      <label class="row"><span>Mode</span>
+        <select data-cfg="autoBan.mode"><option value="hover">Hover only (I confirm)</option><option value="lock">Hover + lock</option></select></label>
+      <label class="row"><span>Lock when ≤ seconds left</span><input type="number" min="0" max="30" data-cfg="autoBan.lockAt"></label>
+    </div>
+    <div class="card">
+      <h2>Auto-pick</h2>
+      <label class="row"><span>Enabled</span><input type="checkbox" data-cfg="autoPick.enabled"></label>
+      <label class="row"><span>Mode</span>
+        <select data-cfg="autoPick.mode"><option value="hover">Hover only (I confirm)</option><option value="lock">Hover + lock</option></select></label>
+      <label class="row"><span>Lock when ≤ seconds left</span><input type="number" min="0" max="30" data-cfg="autoPick.lockAt"></label>
+      <p class="muted small">A champion you hover yourself (phone or client) is never replaced. In lock mode it still gets locked when time runs low.</p>
+    </div>
+    <div class="card">
+      <h2>Priority lists</h2>
+      <div class="seg" id="listKind">
+        <button data-kind="bans" class="active">Bans</button><button data-kind="picks">Picks</button>
+      </div>
+      <div class="chips" id="roles"></div>
+      <p class="muted small">Your role's list is tried first, then <b>default</b>. Skips banned, taken and teammates' hovers.</p>
+      <ol id="prio" class="prio"></ol>
+      <input id="addSearch" type="search" placeholder="Add champion…" autocomplete="off">
+      <div id="addResults" class="addResults"></div>
+    </div>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

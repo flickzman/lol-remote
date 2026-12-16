@@ -1,0 +1,5 @@
+# Personal settings + PIN (created on first run)
+config.json
+node_modules/
+*.log
+.ai/
