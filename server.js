@@ -51,7 +51,7 @@ function log(msg) {
 const clients = new Set();
 let lastPhase = null;
 let lastConnected = null;
-const lcu = new Lcu(config.installDir, (st) => {
+const lcu = new Lcu(process.env.LOL_DIR || config.installDir, (st) => {
   if (st.connected !== lastConnected) { log(st.connected ? 'Connected to League client' : 'Waiting for League client...'); lastConnected = st.connected; }
   if (st.phase !== lastPhase) { if (st.connected) log('Phase: ' + st.phase); lastPhase = st.phase; }
 });

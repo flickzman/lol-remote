@@ -82,6 +82,7 @@ async function loadChamps() {
     if (!j.champions.length) return setTimeout(loadChamps, 3000);
     champs = j.champions; byId = new Map(champs.map((c) => [c.id, c])); owned = new Set(j.owned);
     gridKey = '';
+    if (st) render();
   } catch { setTimeout(loadChamps, 3000); }
 }
 
@@ -160,13 +161,18 @@ function renderCs(cs) {
   // Grid: which champions are selectable right now
   const q = $('#search').value.trim().toLowerCase();
   const others = new Set([...cs.banned, ...cs.picked.filter((id) => id !== cs.myChampion)]);
-  let pool;
-  if (type === 'ban') pool = cs.bannable.length ? cs.bannable : champs.map((c) => c.id);
-  else pool = cs.pickable.length ? cs.pickable : [...owned];
+  // Use the client's bannable/pickable list when it has known champions, else fall back.
+  const known = (l) => l.filter((id) => byId.has(id));
+  let pool = known(type === 'ban' ? cs.bannable : cs.pickable);
+  if (!pool.length) pool = type === 'ban' ? champs.map((c) => c.id) : known([...owned]);
+  if (!pool.length) pool = champs.map((c) => c.id);
   const favs = new Set(cfg ? [...(cfg[type === 'ban' ? 'bans' : 'picks'][cs.role] || []), ...(cfg[type === 'ban' ? 'bans' : 'picks'].default || [])] : []);
   const ids = pool.filter((id) => byId.has(id) && !others.has(id) && (!q || name(id).toLowerCase().includes(q)))
     .sort((x, y) => (favs.has(y) - favs.has(x)) || name(x).localeCompare(name(y)));
-  const sel = a ? a.championId : planning ? cs.nextPick.championId : 0;
+  const actId = a ? a.id : planning ? cs.nextPick.id : null;
+  // A fresh tap wins over the server state until the client catches up.
+  const fresh = tapped && tapped.action === actId && Date.now() - tapped.at < 3000;
+  const sel = fresh ? tapped.id : a ? a.championId : planning ? cs.nextPick.championId : 0;
   const key = type + '|' + ids.join(',') + '|' + sel;
   if (key !== gridKey) {
     gridKey = key;
@@ -175,22 +181,24 @@ function renderCs(cs) {
   }
 
   // Action bar
-  if (a) {
-    const n = a.championId ? name(a.championId) : '';
-    $('#actionBar').innerHTML = a.type === 'ban'
-      ? `<button class="btn ban" ${a.championId ? '' : 'disabled'} onclick="act('/api/lock')">${n ? 'BAN ' + esc(n) : 'Tap a champion to ban'}</button>`
-      : `<button class="btn lock" ${a.championId ? '' : 'disabled'} onclick="act('/api/lock')">${n ? 'LOCK IN ' + esc(n) : 'Tap a champion'}</button>`;
-  } else $('#actionBar').innerHTML = '';
+  const html = !a ? '' : a.type === 'ban'
+    ? `<button class="btn ban" ${sel ? '' : 'disabled'} onclick="lockIn(${sel})">${sel ? 'BAN ' + esc(name(sel)) : 'Tap a champion to ban'}</button>`
+    : `<button class="btn lock" ${sel ? '' : 'disabled'} onclick="lockIn(${sel})">${sel ? 'LOCK IN ' + esc(name(sel)) : 'Tap a champion'}</button>`;
+  if ($('#actionBar').innerHTML !== html) $('#actionBar').innerHTML = html;
 }
+
+let tapped = null;
+function lockIn(id) { act('/api/lock', { championId: id }); }
 
 $('#grid').onclick = (e) => {
   const b = e.target.closest('.ch');
   if (!b) return;
   const cs = st.champSelect;
   if (!cs || !(cs.current || (cs.timerPhase === 'PLANNING' && cs.nextPick))) return toast("It's not your turn yet");
-  act('/api/hover', { championId: +b.dataset.id });
-  document.querySelectorAll('.ch.sel').forEach((x) => x.classList.remove('sel'));
-  b.classList.add('sel');
+  const actId = cs.current ? cs.current.id : cs.nextPick.id;
+  tapped = { action: actId, id: +b.dataset.id, at: Date.now() };
+  act('/api/hover', { championId: tapped.id });
+  renderCs(cs);
 };
 $('#search').oninput = () => { gridKey = ''; st && st.champSelect && renderCs(st.champSelect); };
 

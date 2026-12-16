@@ -92,6 +92,10 @@ function request(method, url, body, raw = false) {
 const get = (u) => request('GET', u);
 const tryGet = (u) => request('GET', u).catch(() => null);
 
+// Champion id lists from the client, normalized to positive numbers whatever shape they come in.
+const ids = (x) => (Array.isArray(x) ? x.flat() : [])
+  .map((v) => +(v && typeof v === 'object' ? v.id ?? v.championId : v)).filter((n) => n > 0);
+
 const ROLE = { top: 'top', jungle: 'jungle', middle: 'mid', bottom: 'bot', utility: 'support' };
 
 // Turn the raw champ-select session into something compact for the phone + auto logic.
@@ -99,7 +103,9 @@ function parseSession(s, pickable, bannable) {
   const me = s.localPlayerCellId;
   const actions = (s.actions || []).flat();
   const mine = actions.filter((a) => a.actorCellId === me);
-  const current = mine.find((a) => a.isInProgress && !a.completed) || null;
+  const planning = (s.timer && s.timer.phase) === 'PLANNING';
+  // In PLANNING the ban actions are already flagged in progress, but it's really the pick-intent phase.
+  const current = planning ? null : mine.find((a) => a.isInProgress && !a.completed) || null;
   const nextPick = mine.find((a) => a.type === 'pick' && !a.completed) || null;
 
   const banned = new Set();
@@ -139,8 +145,8 @@ function parseSession(s, pickable, bannable) {
     banned: [...banned],
     picked: [...picked],
     intents: [...intents],
-    pickable: pickable || [],
-    bannable: bannable || [],
+    pickable: ids(pickable),
+    bannable: ids(bannable),
     myChampion: meP ? meP.championId : 0,
   };
 }
@@ -193,6 +199,17 @@ class Lcu {
           tryGet('/lol-champ-select/v1/bannable-champion-ids'),
         ]);
         st.champSelect = parseSession(s, pk, bn);
+        // Keep one raw snapshot per timer phase in debug/ to help with bug reports.
+        const key = `${s.gameId}-${s.timer && s.timer.phase}`;
+        if (key !== this.lastDump) {
+          this.lastDump = key;
+          try {
+            const dir = path.join(__dirname, 'debug');
+            fs.mkdirSync(dir, { recursive: true });
+            fs.writeFileSync(path.join(dir, `champselect-${(s.timer && s.timer.phase) || 'unknown'}.json`),
+              JSON.stringify({ session: s, pickable: pk, bannable: bn }, null, 1));
+          } catch {}
+        }
       }
     }
     this.set(st);
@@ -231,13 +248,9 @@ class Lcu {
     return request('PATCH', `/lol-champ-select/v1/session/actions/${actionId}`, { championId });
   }
 
-  async lock(actionId, championId) {
-    if (championId) await this.hover(actionId, championId);
-    try {
-      await request('POST', `/lol-champ-select/v1/session/actions/${actionId}/complete`);
-    } catch {
-      await request('PATCH', `/lol-champ-select/v1/session/actions/${actionId}`, { championId, completed: true });
-    }
+  // Same request the client's own Lock In button sends. (POST .../complete answers 204 but does nothing.)
+  lock(actionId, championId) {
+    return request('PATCH', `/lol-champ-select/v1/session/actions/${actionId}`, { championId, completed: true });
   }
 }
 

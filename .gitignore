@@ -6,3 +6,6 @@ node_modules/
 
 # App window browser profile
 .app-profile/
+
+# Champ select snapshots for bug reports (contain player names)
+debug/
